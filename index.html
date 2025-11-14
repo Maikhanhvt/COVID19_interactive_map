@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <title>COVID-19 Case Rate per 10k in Washington Counties</title>
+    <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no">
+    <link href="https://api.mapbox.com/mapbox-gl-js/v2.5.0/mapbox-gl.css" rel="stylesheet">
+    <script src="https://api.mapbox.com/mapbox-gl-js/v2.5.0/mapbox-gl.js"></script>
+    <style>
+        h2, h3 {
+            margin: 10px;
+            font-size: 18px;
+        }
+
+        h3 {
+            font-size: 16px;
+        }
+
+        p {
+            margin: 10px;
+        }
+
+        #map {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            width: 100%;
+        }
+
+        .map-overlay {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            background: rgba(255, 255, 255, 0.8);
+            border-style: solid;
+            border-width: 1px;
+            border-color: rgba(0, 0, 0, 0.2);
+            margin-left: 20px;
+            font-family: Arial, sans-serif;
+            overflow: auto;
+            border-radius: 3px;
+        }
+
+        #features {
+            top: 0;
+            height: 120px;
+            margin-top: 20px;
+            width: 280px;
+        }
+
+        #legend {
+            padding: 10px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+            line-height: 18px;
+            height: 220px;
+            margin-bottom: 40px;
+            width: 180px;
+        }
+
+        .legend-key {
+            display: inline-block;
+            border-radius: 20%;
+            width: 10px;
+            height: 10px;
+            margin-right: 5px;
+        }
+
+        .mapboxgl-canvas-container.mapboxgl-interactive,
+        .mapboxgl-ctrl-group button.mapboxgl-ctrl-compass {
+            cursor: unset;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="map"></div>
+    <div class='map-overlay' id='features'>
+        <h2>COVID-19 case rate per 10k (WA counties)</h2>
+        <div id='text-description'>
+            <p>Hover over a county!</p>
+        </div>
+    </div>
+    <div class='map-overlay' id='legend'></div>
+
+    <script>
+        mapboxgl.accessToken = 'pk.eyJ1IjoibWFpa2hhbmh0IiwiYSI6ImNtaHllNDdidjBheXkya29mdHNzc3M1b2wifQ.F0AfMAmhk0OpXT6yqUE3Vw';
+
+        const map = new mapboxgl.Map({
+            container: 'map',
+            style: 'mapbox://styles/mapbox/light-v10',
+            zoom: 6,
+            center: [-120.5, 47.5]   // Washington State
+        });
+
+        async function geojsonFetch() { 
+            let response = await fetch('assets/wa-covid-data-102521.geojson');
+            let covidData = await response.json();
+
+            map.on('load', () => {
+                map.addSource('covidData', {
+                    type: 'geojson',
+                    data: covidData
+                });
+
+                map.addLayer({
+                    'id': 'covid-layer',
+                    'type': 'fill',
+                    'source': 'covidData',
+                    'paint': {
+                        'fill-color': [
+                            'step',
+                            ['get', 'casePer10k'],
+                            '#FFF5F0',   // < 200
+                            200, '#FEE0D2',
+                            400, '#FCBBA1',
+                            600, '#FC9272',
+                            800, '#FB6A4A',
+                            1000, '#EF3B2C',
+                            1200, '#CB181D',
+                            1500, '#99000D'
+                        ],
+                        'fill-outline-color': '#BBBBBB',
+                        'fill-opacity': 0.7
+                    }
+                });
+
+                // Legend values must match the stops above
+                const layers = [
+                    '< 200',
+                    '200 - 399',
+                    '400 - 599',
+                    '600 - 799',
+                    '800 - 999',
+                    '1000 - 1199',
+                    '1200 - 1499',
+                    '1500 and more'
+                ];
+                const colors = [
+                    '#FFF5F070',
+                    '#FEE0D270',
+                    '#FCBBA170',
+                    '#FC927270',
+                    '#FB6A4A70',
+                    '#EF3B2C70',
+                    '#CB181D70',
+                    '#99000D70'
+                ];
+
+                const legend = document.getElementById('legend');
+                legend.innerHTML = "<b>Case rate per 10k<br>(through Oct 25, 2021)</b><br><br>";
+
+                layers.forEach((layer, i) => {
+                    const color = colors[i];
+                    const item = document.createElement('div');
+                    const key = document.createElement('span');
+                    key.className = 'legend-key';
+                    key.style.backgroundColor = color;
+
+                    const value = document.createElement('span');
+                    value.innerHTML = `${layer}`;
+                    item.appendChild(key);
+                    item.appendChild(value);
+                    legend.appendChild(item);
+                });
+
+                // Hover info: show county name + casePer10k
+                map.on('mousemove', ({ point }) => {
+                    const county = map.queryRenderedFeatures(point, {
+                        layers: ['covid-layer']
+                    });
+
+                    document.getElementById('text-description').innerHTML = county.length ?
+                        `<h3>${county[0].properties.name} County</h3>
+                         <p><strong><em>${county[0].properties.casePer10k}</strong> cases per 10k people</em></p>` :
+                        `<p>Hover over a county!</p>`;
+                });
+            });
+        }
+
+        geojsonFetch();
+    </script>
+</body>
+</html>
